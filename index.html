@@ -1,0 +1,688 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Attendance System — Full Featured (GAS Backup)</title>
+
+  <!-- Libraries -->
+  <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf-autotable/3.5.25/jspdf.plugin.autotable.min.js"></script>
+
+  <style>
+    :root{--bg:#f3f6fb;--card:#fff;--accent:#0f62fe;--muted:#6b7280}
+    body{font-family:Inter,ui-sans-serif,system-ui,Arial,Helvetica,sans-serif;background:var(--bg);margin:0;padding:28px;color:#0b1220}
+    .container{max-width:1100px;margin:0 auto}
+    .card{background:var(--card);border-radius:12px;padding:18px;margin-bottom:18px;box-shadow:0 6px 20px rgba(13,38,59,0.07)}
+    h1,h2{margin:0 0 10px}
+    label{display:block;margin:8px 0 6px;font-weight:600}
+    input[type=text],input[type=password],input[type=date],select,button,textarea{padding:10px;border-radius:8px;border:1px solid #e6edf3;width:100%;box-sizing:border-box}
+    .row{display:flex;gap:12px}
+    .col{flex:1}
+    .muted{color:var(--muted);font-size:13px}
+    .actions{display:flex;gap:8px;flex-wrap:wrap}
+    .small{width:auto;padding:8px 12px;border-radius:8px}
+    table{width:100%;border-collapse:collapse;margin-top:12px}
+    th,td{border:1px solid #eef3f8;padding:8px;text-align:left;font-size:13px}
+    .topbar{display:flex;align-items:center;gap:16px}
+    #logoPreview{max-height:70px;object-fit:contain}
+    .header-lines input{width:100%;margin-bottom:6px}
+    .signature-wrap{border:1px dashed #cbd5e1;padding:8px;border-radius:8px}
+    .note{font-size:13px;color:#475569}
+    .danger{color:#b91c1c}
+    .success{color:#047857}
+    .toggle{display:inline-flex;align-items:center;gap:8px}
+    pre { background:#f1f5f9;padding:10px;border-radius:6px;overflow:auto; max-height:280px }
+    .muted-small{font-size:12px;color:#6b7280}
+  </style>
+</head>
+<body>
+  <div class="container">
+    <div class="card topbar">
+      <div>
+        <h1>Attendance System — Full Featured</h1>
+        <div class="muted">Admin + User logins, Excel import/export, PDF generation, signature, optional backend & Google Apps Script backup.</div>
+      </div>
+      <div style="margin-left:auto;text-align:right">
+        <div class="muted">Admin: <strong>dcoe</strong> / ***** &nbsp; User: <strong>examcell</strong> / *****</div>
+      </div>
+    </div>
+
+    <!-- LOGIN -->
+    <div id="loginCard" class="card">
+      <h2>Login</h2>
+      <div class="row">
+        <div class="col">
+          <label>Username</label>
+          <input id="username" placeholder="username" type="text" />
+        </div>
+        <div class="col">
+          <label>Password</label>
+          <input id="password" type="password" placeholder="password" />
+        </div>
+      </div>
+      <div class="actions" style="margin-top:10px">
+        <button id="loginBtn" class="small" onclick="doLogin()">Login</button>
+        <button id="logoutBtn" class="small" style="display:none" onclick="doLogout()">Logout</button>
+      </div>
+      <div id="loginMsg" class="muted" style="margin-top:8px"></div>
+    </div>
+
+    <!-- ADMIN -->
+    <div id="adminArea" class="card" style="display:none">
+      <h2>Admin Settings</h2>
+
+      <!-- NEW: Drive Link field -->
+      <label>Google Drive Upload Link (Shown to User)</label>
+      <input id="driveLink" type="text" placeholder="Paste Google Drive Folder URL here" />
+
+      <button class="small" style="margin-top:6px" onclick="saveDriveLink()">Save Drive Link</button>
+      <div id="driveMsg" class="muted" style="margin-top:4px"></div>
+
+      <hr style="margin:14px 0">
+      <h3>Upload Logo (PNG/JPG)</h3>
+      <div class="row">
+        <div class="col">
+          <input id="logoInput" type="file" accept="image/*" />
+        </div>
+        <div class="col">
+          <label>Institution Header Lines (7 lines)</label>
+          <div class="header-lines" id="headerLinesWrap"></div>
+          <div class="actions">
+            <button class="small" onclick="addHeaderLine()">+ Add line</button>
+            <button class="small" onclick="removeHeaderLine()">- Remove line</button>
+            <button class="small" onclick="resetHeaderLines()">Reset Default</button>
+          </div>
+        </div>
+      </div>
+
+      <hr style="margin:14px 0">
+
+      <h3>Upload students Excel (.xlsx/.xls/.csv)</h3>
+      <div class="row">
+        <div class="col"><input id="fileInput" type="file" accept=".xlsx,.xls,.csv" /></div>
+        <div style="width:320px">
+          <label style="font-weight:600">Backend (optional)</label>
+          <input id="backendUrl" placeholder="https://your-server.example/api/attendance" />
+          <input id="backendToken" placeholder="Auth token (optional)" style="margin-top:6px" />
+          <div class="toggle" style="margin-top:6px">
+            <input type="checkbox" id="enableBackend">
+            <label for="enableBackend">Enable backend auto-save</label>
+          </div>
+
+          <hr style="margin:8px 0">
+
+          <label style="font-weight:600">Google Apps Script Backup</label>
+          <input id="gasUrl" placeholder="Paste GAS URL here" />
+          <input id="gasFolder" placeholder="Drive folder name (e.g., Attendance_Backups)" style="margin-top:6px" />
+
+          <div style="margin-top:6px" class="toggle">
+            <input type="checkbox" id="enableGas">
+            <label for="enableGas">Enable GAS JSON backup</label>
+          </div>
+        </div>
+      </div>
+
+      <div style="margin-top:10px" class="actions">
+        <button class="small" id="parseBtn">Parse & Save</button>
+        <button class="small" id="clearBtn">Clear Stored Data</button>
+      </div>
+      <div id="adminPreview" class="muted" style="margin-top:8px"></div>
+    </div>
+
+    <!-- USER AREA -->
+    <div id="userArea" class="card" style="display:none">
+
+      <!-- NEW: Show Drive link -->
+      <div id="driveLinkBox" class="card" style="background:#eef6ff;border:1px solid #c7dfff;margin-bottom:12px;">
+        <h3 style="margin-top:0">Upload PDFs to Google Drive</h3>
+        <p class="muted">Click below to upload Attendance PDF & Absentees PDF:</p>
+        <a id="driveLinkUser" href="#" target="_blank">
+          <button class="small" style="background:#0f62fe;color:white;">Open Drive Folder</button>
+        </a>
+      </div>
+
+      <div style="display:flex;gap:12px;align-items:center">
+        <div style="flex:1">
+          <h2>User: Mark Attendance</h2>
+          <div class="muted">Select hall, date & session — students will be loaded automatically.</div>
+        </div>
+        <div style="text-align:right">
+          <div id="logoPreviewWrap"></div>
+        </div>
+      </div>
+
+      <div class="row" style="margin-top:10px">
+        <div class="col">
+          <label>Hall</label>
+          <select id="hallSelect"></select>
+        </div>
+        <div class="col">
+          <label>Date</label>
+          <input id="attDate" type="date" />
+        </div>
+        <div class="col">
+          <label>Session</label>
+          <input id="attSession" placeholder="FN / AN" />
+        </div>
+      </div>
+
+      <div id="selectedInfo" class="muted" style="margin-top:10px"></div>
+
+      <div style="margin-top:12px">
+        <table id="studentsTable">
+          <thead>
+            <tr>
+              <th>S.No</th><th>Department</th><th>Student Name</th>
+              <th>Registration No</th><th>Hall No</th><th>Date</th>
+              <th>Session</th><th>Present</th>
+            </tr>
+          </thead>
+          <tbody></tbody>
+        </table>
+      </div>
+
+      <h3 style="margin-top:12px">Invigilator details</h3>
+      <div class="row">
+        <div class="col"><input id="invName" placeholder="Invigilator name" /></div>
+        <div class="col"><input id="invDept" placeholder="Department" /></div>
+        <div class="col"><input id="invDesig" placeholder="Designation" /></div>
+      </div>
+
+      <h3 style="margin-top:12px">Invigilator Signature</h3>
+      <div class="row">
+        <div class="col signature-wrap">
+          <canvas id="sigCanvas" width="600" height="120" style="width:100%;height:120px;background:#fff;border-radius:8px"></canvas>
+          <div style="margin-top:8px" class="actions">
+            <button class="small" onclick="clearSignature()">Clear</button>
+            <button class="small" onclick="saveSignaturePreview()">Save Signature</button>
+          </div>
+        </div>
+        <div style="width:260px">
+          <label>Signature Preview</label>
+          <div id="sigPreview" style="height:120px;border:1px solid #e6edf3;border-radius:8px;background:#fff;display:flex;align-items:center;justify-content:center">-</div>
+        </div>
+      </div>
+
+      <div style="margin-top:12px" class="actions">
+        <button id="submitBtn" class="small" onclick="submitAttendance()">Submit & Download Attendance PDF</button>
+        <button class="small" onclick="downloadAbsenteesPDF()">Download Absentees PDF</button>
+        <button class="small" onclick="exportAbsenteesExcel()">Export Absentees to Excel</button>
+      </div>
+
+      <div id="userMsg" style="margin-top:10px" class="muted"></div>
+    </div>
+    <!-- JavaScript -->
+    <script>
+
+      // -----------------------
+      // Login System
+      // -----------------------
+      const ADMIN_USER='dcoe', ADMIN_PASS='sscet1234';
+      const USER_USER='examcell', USER_PASS='sscet123';
+      let students = [];
+      let headerLines = [];
+      let logoDataUrl = null;
+      let signatureDataUrl = null;
+
+      const $ = id => document.getElementById(id);
+
+      function doLogin(){
+        const u = $('username').value.trim();
+        const p = $('password').value.trim();
+        if(u===ADMIN_USER && p===ADMIN_PASS){
+          showAdmin();
+        } else if(u===USER_USER && p===USER_PASS){
+          showUser();
+          populateHallDropdown();
+        } else {
+          $('loginMsg').textContent = 'Invalid credentials';
+          $('loginMsg').style.color='crimson';
+        }
+      }
+
+      function doLogout(){ location.reload(); }
+
+      function showAdmin(){
+        $('adminArea').style.display = 'block';
+        $('loginCard').style.display = 'none';
+        $('logoutBtn').style.display='inline-block';
+        initHeaderDefaults();
+        loadStoredDataToAdmin();
+      }
+
+      function showUser(){
+        $('userArea').style.display='block';
+        $('loginCard').style.display='none';
+        $('logoutBtn').style.display='inline-block';
+        loadStoredDataToUser();
+        loadDriveLinkToUser();
+      }
+
+      // -----------------------
+      // Header Line Functions
+      // -----------------------
+      function initHeaderDefaults(){
+        headerLines = [
+          "Institution Name",
+          "Affiliation / Address",
+          "Department",
+          "Examination Branch",
+          "Academic Year:",
+          "Contact:",
+          "Website:"
+        ];
+        renderHeaderLines();
+      }
+
+      function renderHeaderLines(){
+        const wrap = $('headerLinesWrap');
+        wrap.innerHTML = '';
+        headerLines.forEach((l,i)=>{
+          const input = document.createElement('input');
+          input.value = l;
+          input.oninput = e => headerLines[i] = e.target.value;
+          wrap.appendChild(input);
+        });
+      }
+
+      function addHeaderLine(){ headerLines.push(''); renderHeaderLines(); }
+      function removeHeaderLine(){ if(headerLines.length>0) headerLines.pop(); renderHeaderLines(); }
+      function resetHeaderLines(){ initHeaderDefaults(); }
+
+      // -----------------------
+      // NEW: Drive Link Save / Load
+      // -----------------------
+      function saveDriveLink(){
+        const link = $('driveLink').value.trim();
+        if(!link){
+          $('driveMsg').textContent = "Enter a valid Drive link.";
+          $('driveMsg').style.color="crimson";
+          return;
+        }
+        localStorage.setItem('driveLink', link);
+        $('driveMsg').textContent = "Drive link saved.";
+        $('driveMsg').style.color="green";
+      }
+
+      function loadDriveLinkToUser(){
+        const link = localStorage.getItem('driveLink');
+        if(link){
+          $('driveLinkBox').style.display = 'block';
+          $('driveLinkUser').href = link;
+        } else {
+          $('driveLinkBox').style.display = 'none';
+        }
+      }
+
+      // -----------------------
+      // Logo Upload & Preview
+      // -----------------------
+      $('logoInput').addEventListener('change', e=>{
+        const f = e.target.files[0];
+        if(!f) return;
+        const r = new FileReader();
+        r.onload = ev=>{
+          logoDataUrl = ev.target.result;
+          localStorage.setItem('logoData', logoDataUrl);
+
+          const img = document.createElement('img');
+          img.id = 'logoPreview';
+          img.src = logoDataUrl;
+          $('logoPreviewWrap').innerHTML = '';
+          $('logoPreviewWrap').appendChild(img);
+        };
+        r.readAsDataURL(f);
+      });
+
+      // -----------------------
+      // Excel Parsing
+      // -----------------------
+      $('parseBtn').addEventListener('click', ()=>{
+        const f = $('fileInput').files[0];
+        if(!f){ alert('Select an Excel file first'); return; }
+
+        const reader = new FileReader();
+        reader.onload = e=>{
+          const data = new Uint8Array(e.target.result);
+          const wb = XLSX.read(data, { type:'array' });
+          const ws = wb.Sheets[wb.SheetNames[0]];
+          const raw = XLSX.utils.sheet_to_json(ws, { defval:'' });
+
+          students = raw.map(r=>{
+            const obj = {};
+            for(const k in r) obj[k.trim().toLowerCase()] = r[k];
+            return obj;
+          });
+
+          localStorage.setItem('studentsData', JSON.stringify(students));
+          $('adminPreview').textContent = `Saved ${students.length} student rows to storage.`;
+          populateHallDropdown();
+        };
+        reader.readAsArrayBuffer(f);
+      });
+
+      $('clearBtn').addEventListener('click', ()=>{
+        if(confirm("Clear stored student data?")){
+          localStorage.removeItem('studentsData');
+          students = [];
+          $('adminPreview').textContent = "Cleared.";
+        }
+      });
+
+      function loadStoredDataToAdmin(){
+        const s = localStorage.getItem('studentsData');
+        if(s){
+          students = JSON.parse(s);
+          $('adminPreview').textContent = `Loaded ${students.length} rows from storage.`;
+        }
+        if(localStorage.getItem('logoData')){
+          logoDataUrl = localStorage.getItem('logoData');
+          const img = document.createElement('img');
+          img.id='logoPreview';
+          img.src=logoDataUrl;
+          $('logoPreviewWrap').innerHTML='';
+          $('logoPreviewWrap').appendChild(img);
+        }
+        const drv = localStorage.getItem('driveLink');
+        if(drv) $('driveLink').value = drv;
+        renderHeaderLines();
+      }
+
+      function loadStoredDataToUser(){
+        const s = localStorage.getItem('studentsData');
+        if(s) students = JSON.parse(s);
+
+        if(localStorage.getItem('logoData')){
+          logoDataUrl = localStorage.getItem('logoData');
+          const img = document.createElement('img');
+          img.id='logoPreview';
+          img.src=logoDataUrl;
+          $('logoPreviewWrap').innerHTML='';
+          $('logoPreviewWrap').appendChild(img);
+        }
+      }
+
+      // -----------------------
+      // Hall Dropdown Load
+      // -----------------------
+      function populateHallDropdown(){
+        const halls = new Set();
+        students.forEach(s=>{
+          const h = (s['hall no']||s['hall']||s['room']||'').toString().trim();
+          if(h) halls.add(h);
+        });
+
+        const sel = $('hallSelect');
+        sel.innerHTML = '';
+        [...halls].sort().forEach(h=>{
+          const opt=document.createElement('option');
+          opt.value=h; opt.textContent=h;
+          sel.appendChild(opt);
+        });
+      }
+
+      $('hallSelect').addEventListener('change', loadStudentsForHall);
+      $('attDate').addEventListener('change', ()=>{ updateSelectedInfo(); updateDateSession(); });
+      $('attSession').addEventListener('input', ()=>{ updateSelectedInfo(); updateDateSession(); });
+
+      function updateSelectedInfo(){
+        $('selectedInfo').textContent =
+          `Hall: ${$('hallSelect').value || '-'} | Date: ${$('attDate').value || '-'} | Session: ${$('attSession').value || '-'}`;
+      }
+
+      function loadStudentsForHall(){
+        const hall = $('hallSelect').value;
+        const tbody = document.querySelector('#studentsTable tbody');
+        tbody.innerHTML = '';
+
+        const filtered = students.filter(r=>{
+          const h = (r['hall no']||r['hall']||r['room']||'').toString().trim();
+          return h === hall;
+        });
+
+        filtered.forEach((r,i)=>{
+          const tr=document.createElement('tr');
+          tr.innerHTML = `
+            <td>${i+1}</td>
+            <td>${r['department']||''}</td>
+            <td>${r['student name']||r['name']||''}</td>
+            <td>${r['registration number']||r['regno']||''}</td>
+            <td>${hall}</td>
+            <td>${$('attDate').value||''}</td>
+            <td>${$('attSession').value||''}</td>
+            <td><input type='checkbox' class='presentChk' checked></td>
+          `;
+          tbody.appendChild(tr);
+        });
+
+        updateSelectedInfo();
+      }
+
+      function updateDateSession(){
+        document.querySelectorAll('#studentsTable tbody tr').forEach(r=>{
+          r.children[5].textContent = $('attDate').value;
+          r.children[6].textContent = $('attSession').value;
+        });
+      }
+
+      // -----------------------
+      // Signature Pad
+      // -----------------------
+      const sigCanvas = $('sigCanvas');
+      const ctx = sigCanvas.getContext('2d');
+      let drawing = false, last = {x:0, y:0};
+
+      sigCanvas.addEventListener('pointerdown', e=>{
+        drawing=true; last=getPos(e);
+      });
+      sigCanvas.addEventListener('pointerup', ()=> drawing=false);
+      sigCanvas.addEventListener('pointerout', ()=> drawing=false);
+
+      sigCanvas.addEventListener('pointermove', e=>{
+        if(!drawing) return;
+        const p=getPos(e);
+        ctx.strokeStyle="#000";
+        ctx.lineWidth=2;
+        ctx.beginPath();
+        ctx.moveTo(last.x,last.y);
+        ctx.lineTo(p.x,p.y);
+        ctx.stroke();
+        last=p;
+      });
+
+      function getPos(e){
+        const r = sigCanvas.getBoundingClientRect();
+        return {
+          x:(e.clientX - r.left) * (sigCanvas.width/r.width),
+          y:(e.clientY - r.top) * (sigCanvas.height/r.height)
+        };
+      }
+
+      function clearSignature(){
+        ctx.clearRect(0,0,sigCanvas.width,sigCanvas.height);
+        signatureDataUrl = null;
+        $('sigPreview').innerHTML='-';
+      }
+
+      function saveSignaturePreview(){
+        signatureDataUrl = sigCanvas.toDataURL('image/png');
+        const img=document.createElement('img');
+        img.src=signatureDataUrl;
+        img.style.maxHeight='100%';
+        img.style.width='100%';
+        $('sigPreview').innerHTML='';
+        $('sigPreview').appendChild(img);
+      }
+
+      // -----------------------
+      // Attendance PDF
+      // -----------------------
+      async function submitAttendance(){
+        const rows = document.querySelectorAll("#studentsTable tbody tr");
+        if(!rows.length){ alert("Load students first"); return; }
+
+        const inv = {
+          name:$('invName').value,
+          department:$('invDept').value,
+          designation:$('invDesig').value
+        };
+
+        const hall = $('hallSelect').value;
+        const date = $('attDate').value;
+        const session = $('attSession').value;
+
+        const items=[];
+        rows.forEach(tr=>{
+          const c=tr.children;
+          items.push({
+            registration:c[3].textContent,
+            name:c[2].textContent,
+            department:c[1].textContent,
+            hall:c[4].textContent,
+            date:c[5].textContent,
+            session:c[6].textContent,
+            present:tr.querySelector('.presentChk').checked
+          });
+        });
+
+        const { jsPDF } = window.jspdf;
+        const doc = new jsPDF('p','pt','a4');
+
+        let y = 20;
+
+        if(logoDataUrl){
+          try{ doc.addImage(logoDataUrl,'PNG',20,20,70,70); }catch(e){}
+        }
+
+        doc.setFontSize(12);
+        headerLines.forEach((l,i)=> doc.text(l, 110, 20 + i*12));
+
+        y=20 + headerLines.length*12 + 30;
+        doc.text(`Hall: ${hall}    Date: ${date}    Session: ${session}`,20,y); y+=20;
+        doc.text(`Invigilator: ${inv.name} | Dept: ${inv.department} | ${inv.designation}`,20,y); y+=20;
+
+        const body = items.map((it,i)=>[
+          i+1, it.registration, it.name, it.department, it.present?'P':'A'
+        ]);
+
+        doc.autoTable({
+          head:[['S.No','Reg.No','Name','Dept','Present']],
+          body:body,
+          startY:y
+        });
+
+        if(signatureDataUrl){
+          const finalY = doc.lastAutoTable.finalY + 20;
+          doc.addImage(signatureDataUrl,'PNG',40,finalY,200,60);
+          doc.text("Invigilator Signature",40,finalY+80);
+        }
+
+        doc.save(`attendance_${hall}_${date}_${session}.pdf`);
+
+        $('userMsg').textContent="PDF downloaded";
+        $('userMsg').style.color="green";
+      }
+
+      // -----------------------
+      // Absentees PDF
+      // -----------------------
+      function downloadAbsenteesPDF(){
+        const rows=document.querySelectorAll("#studentsTable tbody tr");
+        const abs=[];
+        const counts={};
+
+        rows.forEach(tr=>{
+          if(!tr.querySelector('.presentChk').checked){
+            const c=tr.children;
+            abs.push([
+              c[0].textContent, c[1].textContent, c[2].textContent,
+              c[3].textContent, c[4].textContent,
+              c[5].textContent + " " + c[6].textContent
+            ]);
+            counts[c[1].textContent]=(counts[c[1].textContent]||0)+1;
+          }
+        });
+
+        if(abs.length===0){ alert("No absentees"); return; }
+
+        const { jsPDF } = window.jspdf;
+        const doc = new jsPDF();
+
+        doc.text("Absentees Summary",20,20);
+
+        const body=abs.map((r,i)=>[
+          i+1, r[1], r[2], r[3], r[4], r[5]
+        ]);
+
+        doc.autoTable({
+          head:[['S.No','Department','Name','Reg.No','Hall','Date & Session']],
+          body:body,
+          startY:30
+        });
+
+        let y = doc.lastAutoTable.finalY + 10;
+        doc.text("Department-wise count:",20,y);
+        let dy=20;
+        for(const k in counts){
+          doc.text(`${k}: ${counts[k]}`,20,y+dy);
+          dy+=12;
+        }
+
+        doc.text(`Total Absent: ${abs.length}`,20,y+dy+10);
+
+        doc.save("absentees_summary.pdf");
+      }
+
+      // -----------------------
+      // Absentees Excel Export
+      // -----------------------
+      function exportAbsenteesExcel(){
+        const rows=document.querySelectorAll("#studentsTable tbody tr");
+        const data=[];
+        rows.forEach((tr)=>{
+          if(!tr.querySelector('.presentChk').checked){
+            const c=tr.children;
+            data.push({
+              "S.No": data.length+1,
+              "Department": c[1].textContent,
+              "Name": c[2].textContent,
+              "Reg.No": c[3].textContent,
+              "Hall": c[4].textContent,
+              "Date & Session": c[5].textContent+" "+c[6].textContent
+            });
+          }
+        });
+        if(!data.length){ alert("No absentees"); return; }
+
+        const ws = XLSX.utils.json_to_sheet(data);
+        const wb = XLSX.utils.book_new();
+        XLSX.utils.book_append_sheet(wb,ws,'Absentees');
+        XLSX.writeFile(wb,'absentees.xlsx');
+      }
+
+      // INIT
+      window.addEventListener('load',()=>{
+        initHeaderDefaults();
+        const s = localStorage.getItem('studentsData');
+        if(s) students = JSON.parse(s);
+
+        if(localStorage.getItem('logoData')){
+          logoDataUrl = localStorage.getItem('logoData');
+          const img=document.createElement('img');
+          img.src=logoDataUrl;
+          img.id='logoPreview';
+          $('logoPreviewWrap').appendChild(img);
+        }
+
+        const dr = localStorage.getItem('driveLink');
+        if(dr) $('driveLink').value = dr;
+
+        renderHeaderLines();
+        populateHallDropdown();
+      });
+
+    </script>
+</body>
+</html>
